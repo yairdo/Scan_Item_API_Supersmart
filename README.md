@@ -4,6 +4,14 @@ A Spring Boot 3 / Java 17 / JPA service that implements one endpoint: **scan a p
 It covers branch pricing, weighted (scale) barcodes, promotions, idempotent retries, and correctness with several
 instances (pods) running against one shared PostgreSQL database.
 
+| Deliverable | Where |
+|---|---|
+| Code that runs with one command, and passing tests | `./mvnw spring-boot:run`, `./mvnw test` (see [Run it](#run-it)) |
+| Data model, layers, decisions and alternatives, assumptions, out of scope, production notes | this README |
+| Tools used and corrections made to the AI | [AI_USAGE.md](AI_USAGE.md) |
+| AI session transcript | [ai-session/transcript.md](ai-session/transcript.md) |
+| Commit history | `git log` |
+
 ---
 
 ## Run it
