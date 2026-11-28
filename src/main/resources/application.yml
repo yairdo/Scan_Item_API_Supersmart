@@ -2,7 +2,9 @@ spring:
   application:
     name: scan-item-api
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/supersmart}
+    # Set DB_URL to use a real PostgreSQL (docker compose / production).
+    # Left empty, "./mvnw spring-boot:run" starts an embedded PostgreSQL (EmbeddedDatabaseEnvironmentPostProcessor).
+    url: ${DB_URL:}
     username: ${DB_USER:supersmart}
     password: ${DB_PASSWORD:supersmart}
     hikari:
@@ -17,11 +19,32 @@ spring:
       hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
 server:
   port: ${PORT:8080}
+  shutdown: graceful               # finish in-flight scans when Kubernetes stops a pod
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always         # in production: expose actuator on an internal port only
+      probes:
+        enabled: true              # /actuator/health/liveness and /actuator/health/readiness
+      group:
+        # readiness includes the DB: no traffic to a pod that cannot reach it.
+        # liveness does NOT: a DB outage must not make Kubernetes restart every pod.
+        readiness:
+          include: readinessState,db
 
 app:
+  embedded-db:
+    enabled: true                  # only used when DB_URL is empty AND the library is on the classpath (dev run)
   scan:
     lock-timeout-ms: 2000          # max wait for the cart row lock (SET LOCAL lock_timeout)
     tx-timeout-seconds: 3          # hard deadline for the whole scan transaction

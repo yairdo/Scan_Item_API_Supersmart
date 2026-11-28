@@ -65,18 +65,27 @@
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>
         </dependency>
+        <dependency>
+            <!-- liveness / readiness probes for Kubernetes -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <!--
+              Real PostgreSQL binaries started in-process. Used by the tests (same guarantees as Testcontainers,
+              no Docker needed) and by "./mvnw spring-boot:run" when DB_URL is not set.
+              Excluded from the packaged jar / Docker image (see the repackage execution below).
+            -->
+            <groupId>io.zonky.test</groupId>
+            <artifactId>embedded-postgres</artifactId>
+            <version>${embedded-postgres.version}</version>
+            <optional>true</optional>
+        </dependency>
 
         <!-- tests -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <!-- Real PostgreSQL binaries started in-process: same guarantees as Testcontainers, no Docker needed -->
-            <groupId>io.zonky.test</groupId>
-            <artifactId>embedded-postgres</artifactId>
-            <version>${embedded-postgres.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -91,6 +100,15 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>repackage</id>
+                        <configuration>
+                            <!-- the dev-only embedded PostgreSQL never ships in the runnable jar -->
+                            <excludeGroupIds>io.zonky.test,io.zonky.test.postgres</excludeGroupIds>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
