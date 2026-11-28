@@ -51,7 +51,7 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
+            <!-- compile scope: PriceChangeListener uses PGConnection for LISTEN/NOTIFY -->
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
