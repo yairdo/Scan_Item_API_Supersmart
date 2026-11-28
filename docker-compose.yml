@@ -1,0 +1,37 @@
+# docker compose up --build
+# Starts PostgreSQL and TWO app instances (simulating two pods) sharing the same database:
+#   pod 1 -> http://localhost:8080   pod 2 -> http://localhost:8081
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: supersmart
+      POSTGRES_USER: supersmart
+      POSTGRES_PASSWORD: supersmart
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supersmart -d supersmart"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app-1: &app
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/supersmart
+      DB_USER: supersmart
+      DB_PASSWORD: supersmart
+    ports:
+      - "8080:8080"
+
+  app-2:
+    <<: *app
+    depends_on:
+      app-1:
+        condition: service_started   # let app-1 run the Flyway migrations first
+    ports:
+      - "8081:8080"

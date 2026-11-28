@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: scan-item-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/supersmart}
+    username: ${DB_USER:supersmart}
+    password: ${DB_PASSWORD:supersmart}
+    hikari:
+      # Small pool per pod; scans hold a connection for a few ms only. Fail fast instead of queueing.
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: 1000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+
+server:
+  port: ${PORT:8080}
+
+app:
+  scan:
+    lock-timeout-ms: 2000          # max wait for the cart row lock (SET LOCAL lock_timeout)
+    tx-timeout-seconds: 3          # hard deadline for the whole scan transaction
+    local-gate-enabled: true       # in-pod per-cart gate: one DB connection per cart per pod
+    local-gate-wait-ms: 3000
+    max-concurrent: 64             # per-pod bulkhead for scans in flight
+    overload-wait-ms: 200
+  catalog:
+    max-size: 500000
+    ttl-seconds: 60                # backstop only; invalidation is pushed via LISTEN/NOTIFY
+    negative-ttl-seconds: 5
+    listener-enabled: true
+    bulk-notify-threshold: 50      # above this, one "whole branch" invalidation instead of per item
+  promotions:
+    cache-ttl-seconds: 30
+  idempotency:
+    retention-hours: 24
+    cleanup-interval-ms: 3600000
+
+logging:
+  level:
+    com.supersmart: INFO
