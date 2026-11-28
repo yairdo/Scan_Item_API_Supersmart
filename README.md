@@ -8,18 +8,39 @@ instances (pods) running against one shared PostgreSQL database.
 
 ## Run it
 
+Requires Java 17+. Run from the folder that contains `pom.xml`. Nothing else is needed: no PostgreSQL install, no Docker.
+
 | What | Command |
 |---|---|
+| **Run the app** (port 8080) | `./mvnw spring-boot:run` |
+| Run all tests (unit + integration on real PostgreSQL) | `./mvnw test` |
+| Smoke-test the running app end to end (46 checks) | `powershell -ExecutionPolicy Bypass -File ./scripts/smoke-test.ps1` |
 | PostgreSQL + **two** app instances (pods) on one DB | `docker compose up --build` → pod 1 on `:8080`, pod 2 on `:8081` |
-| App against your own PostgreSQL | `./mvnw spring-boot:run` (env `DB_URL`, `DB_USER`, `DB_PASSWORD`; default `localhost:5432/supersmart`) |
-| App with an embedded PostgreSQL (no Docker) | `./mvnw spring-boot:test-run -Dspring-boot.run.main-class=com.supersmart.scanitem.LocalDevApplication` → `:8080` |
-| All tests (unit + integration on real PostgreSQL) | `./mvnw test` |
+| Smoke-test both pods | `powershell -ExecutionPolicy Bypass -File ./scripts/smoke-test.ps1 -SecondBaseUrl http://localhost:8081` |
 
-The tests start real PostgreSQL binaries in-process ([zonky embedded-postgres](https://github.com/zonkyio/embedded-postgres)).
-They give the same guarantees as Testcontainers (a real engine with real row locks and `LISTEN/NOTIFY`) and need no
-Docker daemon.
+How `./mvnw spring-boot:run` finds a database:
+* With **`DB_URL` set** (plus `DB_USER` / `DB_PASSWORD`), it connects to that PostgreSQL.
+* With **no `DB_URL`**, it starts an **embedded PostgreSQL** in-process and logs its URL. Data is discarded on exit,
+  and the seed data is loaded fresh each run. Stop the app with Ctrl+C so the embedded database shuts down too.
+
+The embedded database comes from real PostgreSQL binaries ([zonky embedded-postgres](https://github.com/zonkyio/embedded-postgres)),
+also used by the tests. They give the same guarantees as Testcontainers (a real engine with real row locks and
+`LISTEN/NOTIFY`) without a Docker daemon. The library is **excluded from the packaged jar and the Docker image**, so
+there the embedded mode cannot activate, and a missing `DB_URL` fails at startup.
+
+### Health probes (Kubernetes)
+
+| Endpoint | Meaning |
+|---|---|
+| `/actuator/health/liveness` | The process is alive. Does **not** check the DB: a DB outage must not make Kubernetes restart every pod |
+| `/actuator/health/readiness` | Ready for traffic. **Includes the DB**: a pod that cannot reach it gets no scans |
+| `/actuator/health` | Everything, including `priceListener` (cache invalidation). An alerting signal, not part of either probe |
+
+`server.shutdown=graceful`: when Kubernetes stops a pod, scans already in progress are allowed to finish.
 
 ### Try it
+
+The smoke-test script above covers every requirement. For a single request:
 
 ```bash
 # seeded carts: 1111...  OPEN (branch 1) | 2222...  CHECKOUT_IN_PROGRESS (branch 1) | 3333...  OPEN (branch 2)
@@ -262,7 +283,7 @@ One shape everywhere (RFC 7807, `application/problem+json`):
 
 ---
 
-## Tests (`./mvnw test`, 88 tests)
+## Tests (`./mvnw test`, 90 tests)
 
 * **Unit:**
   * `PromotionEngineTest`: conflicts in both directions, mixed optimum, a case where greedy fails, weighed items,
@@ -276,7 +297,10 @@ One shape everywhere (RFC 7807, `application/problem+json`):
   * Scans to a `CHECKOUT_IN_PROGRESS` / `PAID` cart → 409, including 10 concurrent attempts.
   * A price update through pod A reaches pod B's cache; old lines keep their price; stale updates are rejected.
   * End-to-end pricing, promotions per branch, response shape, and every error code.
+* `HealthIntegrationTest`: liveness, readiness (with DB) and the price-listener health.
 * Concurrency tests release all requests with a start latch and assert on database state. There are no sleeps.
+* `scripts/smoke-test.ps1`: 46 end-to-end checks against a running app (one or two pods). Safe to re-run: it
+  checks before/after deltas and restores the prices it changes.
 
 ---
 
@@ -311,7 +335,7 @@ service-to-service auth), and a promotion admin API. Promotions are seeded; thei
   promotions at checkout.
 * **Checkout:** must take the same `FOR UPDATE` lock when it moves a cart to `CHECKOUT_IN_PROGRESS`. Use an outbox
   table for events to POS and payment.
-* **Observability:** metrics for scan latency, lock wait, `CART_BUSY` rate, cache hit ratio, listener reconnects,
+* **Observability:** expose actuator on an internal port; metrics for scan latency, lock wait, `CART_BUSY` rate, cache hit ratio, listener reconnects,
   and bulkhead rejections. Use `traceId` in logs and propagate it to clients.
 * **Security:** authentication, and binding a cart to a shopper and device. Rate limiting per cart and per device.
 * **Clients:** retry with the same key, exponential backoff with jitter, and a client timeout of at least the server

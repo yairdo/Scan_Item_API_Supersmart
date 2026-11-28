@@ -58,4 +58,5 @@ in [`ai-session/`](ai-session/).
 * **Repeat scan after a price change:** "increment the UNIT line" would have repriced units the shopper had already
   scanned. Lines are now unique per `(cart, product, price)`.
 * **No Docker on the dev machine:** Testcontainers could not run there. Switched the tests to embedded PostgreSQL
-  binaries (still a real database), and added a `spring-boot:test-run` mode (see README) to run the app without Docker.
+  binaries (still a real database). `./mvnw spring-boot:run` starts the same embedded database when no `DB_URL`
+  is set, and the library is excluded from the packaged jar so it can never activate in Docker or production.
